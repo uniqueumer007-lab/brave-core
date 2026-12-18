@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daraz Claim Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="toolkit.css">
+</head>
+<body>
+<h1>Daraz Claim Center</h1>
+<p><a href="./">Back to Toolkit</a></p>
+<div class="grid">
+<input id="c-orderId" placeholder="Order ID">
+<input id="c-sku" placeholder="Product SKU">
+<input id="c-product" placeholder="Product name">
+<input id="c-category" placeholder="Claim category">
+<select id="c-status">
+<option value="Open">Open</option>
+<option value="Submitted">Submitted</option>
+<option value="Won">Won</option>
+<option value="Lost">Lost</option>
+</select>
+<input id="c-date" type="date">
+<input id="c-tracking" placeholder="Tracking number">
+</div>
+<textarea id="c-issue" placeholder="Issue description"></textarea>
+<textarea id="c-notes" placeholder="Notes and evidence references"></textarea>
+<div class="bar">
+<button id="save">Save claim</button>
+<button id="delete">Delete claim</button>
+<button id="clear">Clear form</button>
+<span id="msg"></span>
+</div>
+<div class="bar">
+<input id="q" placeholder="Search claims">
+<select id="filter">
+<option value="">All statuses</option>
+<option value="Open">Open</option>
+<option value="Submitted">Submitted</option>
+<option value="Won">Won</option>
+<option value="Lost">Lost</option>
+</select>
+</div>
+<table>
+<thead><tr><th>Order</th><th>SKU</th><th>Category</th><th>Status</th><th>Date</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+<div class="bar">
+<button id="export">Export CSV</button>
+<button id="copy">Copy CSV</button>
+</div>
+<textarea id="csv" placeholder="CSV output" readonly></textarea>
+<script src="claims.js"></script>
+</body>
+</html>

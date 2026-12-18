@@ -21,3 +21,4 @@ Customized Brave for Windows x64. Build later on a build machine.
 - Sparse dirs: docs patches chromium_src browser/ui components/sidebar
 - Phase 1 IN PROGRESS: toolkit webui files and 4 hooks added, compile unverified (no build machine)
 - Phase 3 IN PROGRESS: toolkit text tools (JS tested with node), compile unverified
+- Phase 5 IN PROGRESS: Daraz claim center page (JS tested with node), compile unverified
