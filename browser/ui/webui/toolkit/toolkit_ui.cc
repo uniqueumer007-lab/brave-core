@@ -17,6 +17,8 @@ namespace {
 constexpr auto kToolkitResources = std::to_array<webui::ResourcePath>({
     {"toolkit.js", IDR_TOOLKIT_JS},
     {"toolkit.css", IDR_TOOLKIT_CSS},
+    {"claims.html", IDR_TOOLKIT_CLAIMS_HTML},
+    {"claims.js", IDR_TOOLKIT_CLAIMS_JS},
 });
 
 }  // namespace

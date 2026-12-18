@@ -3,4 +3,6 @@
    <include name="IDR_TOOLKIT_HTML" file="../toolkit/browser/resources/toolkit.html" type="BINDATA" />
    <include name="IDR_TOOLKIT_JS" file="../toolkit/browser/resources/toolkit.js" type="BINDATA" />
    <include name="IDR_TOOLKIT_CSS" file="../toolkit/browser/resources/toolkit.css" type="BINDATA" />
+   <include name="IDR_TOOLKIT_CLAIMS_HTML" file="../toolkit/browser/resources/claims.html" type="BINDATA" />
+   <include name="IDR_TOOLKIT_CLAIMS_JS" file="../toolkit/browser/resources/claims.js" type="BINDATA" />
 </grit-part>
