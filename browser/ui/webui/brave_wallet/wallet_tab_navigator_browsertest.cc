@@ -7,104 +7,31 @@
 
 #include <memory>
 #include <string>
-#include <utility>
 
-#include "base/containers/map_util.h"
 #include "base/functional/bind.h"
-#include "base/functional/callback.h"
-#include "base/synchronization/lock.h"
-#include "base/thread_annotations.h"
-#include "brave/browser/ui/webui/brave_wallet/wallet_page/wallet_page_handler.h"
-#include "brave/components/brave_wallet/common/brave_wallet.mojom.h"
+#include "brave/browser/ui/webui/brave_wallet/wallet_cross_site_test_base.h"
 #include "brave/components/brave_wallet/common/web_ui_constants.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
-#include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
-#include "content/public/browser/web_ui.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
-#include "mojo/public/cpp/bindings/remote.h"
-#include "net/dns/mock_host_resolver.h"
-#include "net/test/embedded_test_server/embedded_test_server.h"
-#include "net/test/embedded_test_server/http_request.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "url/gurl.h"
 
 namespace brave_wallet {
 
-namespace {
-
-constexpr char kExplorerHost[] = "a.test";
-constexpr char kEchoPath[] = "/echoheader?Cookie";
-
-}  // namespace
-
-class WalletTabNavigatorBrowserTest : public InProcessBrowserTest {
+class WalletTabNavigatorBrowserTest : public WalletCrossSiteTestBase {
  public:
-  void SetUpOnMainThread() override {
-    InProcessBrowserTest::SetUpOnMainThread();
-    host_resolver()->AddRule("*", "127.0.0.1");
-    https_server_.SetCertHostnames({kExplorerHost});
-    https_server_.RegisterRequestMonitor(
-        base::BindRepeating(&WalletTabNavigatorBrowserTest::MonitorRequest,
-                            base::Unretained(this)));
-    ASSERT_TRUE(https_server_.Start());
-
-    explorer_url_ = https_server_.GetURL(kExplorerHost, kEchoPath);
-    ASSERT_TRUE(content::SetCookie(browser()->GetProfile(), explorer_url_,
-                                   "strict=1; SameSite=Strict; Secure"));
-    ASSERT_TRUE(content::SetCookie(browser()->GetProfile(), explorer_url_,
-                                   "lax=1; SameSite=Lax; Secure"));
-  }
-
-  content::WebContents* active_contents() {
-    return browser()->tab_strip_model()->GetActiveWebContents();
-  }
-
-  // Runs `open`, which must open `url` in a new tab, and returns the echoed
-  // request headers of that tab.
-  std::string OpenAndReadEcho(base::OnceClosure open, const GURL& url) {
-    ui_test_utils::TabAddedWaiter tab_added(browser());
-    std::move(open).Run();
-    content::WebContents* new_tab = tab_added.Wait();
-    EXPECT_TRUE(content::WaitForLoadStop(new_tab));
-    EXPECT_EQ(new_tab, active_contents());
-    EXPECT_EQ(url, new_tab->GetLastCommittedURL());
-    return content::EvalJs(new_tab, "document.body.innerText").ExtractString();
-  }
-
   // Opens `url` via the wallet navigator.
   std::string OpenAndReadEcho(content::WebContents* source, const GURL& url) {
-    return OpenAndReadEcho(
+    return WalletCrossSiteTestBase::OpenAndReadEcho(
         base::BindOnce(&OpenTabWithWalletInitiator, source, url), url);
   }
-
-  // Returns `name` from the last explorer request seen by the server.
-  std::string ExplorerRequestHeader(const std::string& name) {
-    base::AutoLock lock(lock_);
-    const std::string* value = base::FindOrNull(explorer_headers_, name);
-    return value ? *value : std::string();
-  }
-
- protected:
-  void MonitorRequest(const net::test_server::HttpRequest& request) {
-    if (request.relative_url != kEchoPath) {
-      return;
-    }
-    base::AutoLock lock(lock_);
-    explorer_headers_ = request.headers;
-  }
-
-  net::EmbeddedTestServer https_server_{net::EmbeddedTestServer::TYPE_HTTPS};
-  GURL explorer_url_;
-
-  base::Lock lock_;
-  net::test_server::HttpRequest::HeaderMap explorer_headers_ GUARDED_BY(lock_);
 };
 
 // Baseline: a browser-initiated open (what chrome.tabs.create does) sends
@@ -142,28 +69,6 @@ IN_PROC_BROWSER_TEST_F(WalletTabNavigatorBrowserTest,
       active_contents()->GetController().GetLastCommittedEntry();
   ASSERT_TRUE(entry);
   EXPECT_TRUE(entry->GetReferrer().url.is_empty());
-}
-
-// The mojom entry point used by the full-page wallet.
-IN_PROC_BROWSER_TEST_F(WalletTabNavigatorBrowserTest,
-                       PageHandlerOpenCrossSiteUrlWithholdsStrictCookies) {
-  ASSERT_TRUE(
-      ui_test_utils::NavigateToURL(browser(), GURL(kBraveUIWalletPageURL)));
-  content::WebContents* wallet = active_contents();
-  ASSERT_TRUE(wallet->GetWebUI());
-
-  mojo::Remote<mojom::PageHandler> remote;
-  WalletPageHandler handler(remote.BindNewPipeAndPassReceiver(),
-                            browser()->GetProfile(),
-                            *wallet->GetWebUI()->GetController());
-
-  const std::string echo =
-      OpenAndReadEcho(base::BindOnce(&WalletPageHandler::OpenCrossSiteUrl,
-                                     base::Unretained(&handler), explorer_url_),
-                      explorer_url_);
-  EXPECT_EQ(echo.find("strict=1"), std::string::npos) << echo;
-  EXPECT_NE(echo.find("lax=1"), std::string::npos) << echo;
-  EXPECT_EQ("cross-site", ExplorerRequestHeader("Sec-Fetch-Site"));
 }
 
 // The panel is not a tab; its browser comes from the WebUI embedding context.

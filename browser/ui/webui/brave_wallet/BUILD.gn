@@ -26,6 +26,28 @@ source_set("wallet_tab_navigator") {
   ]
 }
 
+source_set("test_support") {
+  testonly = true
+  sources = [
+    "wallet_cross_site_test_base.cc",
+    "wallet_cross_site_test_base.h",
+  ]
+
+  deps = [
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui:browser_tabstrip",
+    "//chrome/test:test_support",
+    "//chrome/test/base:in_process_browser_test",
+    "//chrome/test/base:ui_test_utils",
+    "//content/public/browser",
+    "//content/test:test_support",
+    "//net:test_support",
+    "//testing/gtest",
+    "//url",
+  ]
+}
+
 source_set("browser_tests") {
   testonly = true
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
@@ -33,11 +55,10 @@ source_set("browser_tests") {
   sources = [ "wallet_tab_navigator_browsertest.cc" ]
 
   deps = [
+    ":test_support",
     ":wallet_tab_navigator",
     "//base",
-    "//brave/browser/ui/webui/brave_wallet/wallet_page",
     "//brave/components/brave_wallet/common:common_constants",
-    "//brave/components/brave_wallet/common:mojom",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui:browser_tabstrip",
     "//chrome/browser/ui/webui:webui_util",
@@ -46,7 +67,6 @@ source_set("browser_tests") {
     "//chrome/test/base:ui_test_utils",
     "//content/public/browser",
     "//content/test:test_support",
-    "//mojo/public/cpp/bindings",
     "//net:test_support",
     "//testing/gtest",
     "//ui/base",
