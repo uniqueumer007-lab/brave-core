@@ -131,6 +131,24 @@ TEST_F(WorkspaceServiceTest, SaveMetadata_SameIdOverwrites) {
   EXPECT_EQ(workspaces[0].number_of_tabs, 7);
 }
 
+// A workspace with no window open has no tab strip to count, so the count
+// saved with it -- which describes the session stored beside it -- is what the
+// bubble shows. This fixture builds no windows, so every workspace is one.
+TEST_F(WorkspaceServiceTest, GetTabCountForWorkspace_FallsBackToSavedCount) {
+  base::Time t = base::Time::FromSecondsSinceUnixEpoch(1700000000.0);
+  WorkspaceMetadata meta = MakeMeta("Work", 4, t);
+  service_->SaveWorkspaceMetadata(meta);
+
+  EXPECT_EQ(service_->GetTabCountForWorkspace(meta.id), 4);
+}
+
+// Nothing is known about a workspace that is not there, including how many
+// tabs it has.
+TEST_F(WorkspaceServiceTest, GetTabCountForWorkspace_UnknownIdIsZero) {
+  EXPECT_EQ(service_->GetTabCountForWorkspace(base::Uuid::GenerateRandomV4()),
+            0);
+}
+
 // Identity is a UUID, so two workspaces may share a display name.
 TEST_F(WorkspaceServiceTest, SaveMetadata_SameNameDistinctIdsCoexist) {
   base::Time t = base::Time::FromSecondsSinceUnixEpoch(1700000000.0);

@@ -21,6 +21,11 @@ struct WorkspaceMetadata {
   base::Uuid id;
   std::string name;
   base::Time modified_at;
+
+  // The tab count as of the last save, so it always describes the session
+  // stored beside it rather than whatever a window is holding now.  Read it
+  // through WorkspaceService::GetTabCountForWorkspace(), which prefers an open
+  // window's tab strip and falls back to this.
   int number_of_tabs = 0;
 };
 

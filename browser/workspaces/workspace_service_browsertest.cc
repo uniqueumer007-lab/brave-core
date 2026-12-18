@@ -12,9 +12,16 @@
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/uuid.h"
+#include "brave/browser/ui/sidebar/sidebar_controller.h"
+#include "brave/browser/ui/sidebar/sidebar_model.h"
+#include "brave/browser/ui/sidebar/sidebar_service_factory.h"
+#include "brave/browser/ui/sidebar/sidebar_web_panel_controller.h"
 #include "brave/browser/workspaces/features.h"
 #include "brave/browser/workspaces/workspace_metadata.h"
 #include "brave/browser/workspaces/workspace_service_factory.h"
+#include "brave/components/sidebar/browser/sidebar_item.h"
+#include "brave/components/sidebar/browser/sidebar_service.h"
+#include "brave/components/sidebar/common/features.h"
 #include "chrome/browser/ui/browser_init_state.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -578,4 +585,202 @@ IN_PROC_BROWSER_TEST_F(WorkspaceServiceBrowserTest,
       << "Workspace windows must not be tracked by session restore";
   EXPECT_FALSE(BrowserInitState::From(browser())->omit_from_session_restore())
       << "The unmanaged window is what session restore should bring back";
+}
+
+// A sidebar web panel is backed by a pinned tab, but it is not one of the
+// user's tabs. Chromium's own persistence paths already drop it --
+// pinned_tab_codec.cc filters it out of prefs::kPinnedTabs, and
+// UnloadController::OnWindowClosing() closes it before the session service
+// sees the window -- but neither covers this service, which saves a space when
+// its window merely goes off screen, with the panel still open.
+class WorkspaceServiceWebPanelBrowserTest : public WorkspaceServiceBrowserTest {
+ public:
+  WorkspaceServiceWebPanelBrowserTest() {
+    web_panel_feature_list_.InitAndEnableFeature(
+        sidebar::features::kSidebarWebPanel);
+  }
+
+  // Opens |url| as a web panel in |window|. Call through
+  // ASSERT_NO_FATAL_FAILURE.
+  void OpenWebPanel(BrowserWindowInterface* window, const GURL& url) {
+    auto* sidebar_controller = sidebar::SidebarController::From(window);
+    ASSERT_TRUE(sidebar_controller);
+    auto* sidebar_service =
+        sidebar::SidebarServiceFactory::GetForProfile(window->GetProfile());
+    ASSERT_TRUE(sidebar_service);
+
+    sidebar_service->AddItem(
+        sidebar::SidebarItem::CreateWebPanelItem(url, u"Panel"));
+    sidebar_controller->OnItemPressed(
+        sidebar_controller->model()->GetAllSidebarItems().size() - 1);
+    ASSERT_TRUE(sidebar_controller->GetWebPanelController()->HasOpenPanel());
+  }
+
+  // The panel's own tab, so tests can tell it apart from the user's.
+  content::WebContents* PanelContents(BrowserWindowInterface* window) {
+    auto* sidebar_controller = sidebar::SidebarController::From(window);
+    return sidebar_controller
+               ? sidebar_controller->GetWebPanelController()->panel_contents()
+               : nullptr;
+  }
+
+  bool HasTabWithURL(TabStripModel* tabs, const GURL& url) {
+    for (int i = 0; i < tabs->count(); ++i) {
+      content::NavigationController& controller =
+          tabs->GetWebContentsAt(i)->GetController();
+      content::NavigationEntry* entry =
+          controller.GetEntryAtIndex(controller.GetCurrentEntryIndex());
+      if (entry && entry->GetURL() == url) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+ private:
+  base::test::ScopedFeatureList web_panel_feature_list_;
+};
+
+// The count a space reports is the count of the user's tabs, so opening a
+// panel in its window must not change it.
+IN_PROC_BROWSER_TEST_F(WorkspaceServiceWebPanelBrowserTest,
+                       WebPanelIsNotOneOfASpacesTabs) {
+  WorkspaceService* workspaces = service();
+  ASSERT_TRUE(workspaces);
+
+  WorkspaceMetadata workspace =
+      workspaces->CreateWorkspaceInWindow("Work", browser());
+  BrowserWindowInterface* workspace_window = WindowFor(workspace.id);
+  ASSERT_TRUE(workspace_window);
+
+  chrome::AddTabAt(workspace_window, GURL("about:blank"), /*index=*/-1,
+                   /*foreground=*/false);
+  TabStripModel* tabs = workspace_window->GetTabStripModel();
+  ASSERT_EQ(tabs->count(), 2);
+  ASSERT_EQ(workspaces->GetTabCountForWorkspace(workspace.id), 2);
+
+  ASSERT_NO_FATAL_FAILURE(
+      OpenWebPanel(workspace_window, GURL("https://brave.com/")));
+
+  // The panel put a pinned tab in the strip; it gave the user nothing.
+  ASSERT_EQ(tabs->count(), 3);
+  EXPECT_EQ(workspaces->GetTabCountForWorkspace(workspace.id), 2)
+      << "The web panel was counted as one of the space's tabs";
+  EXPECT_EQ(workspaces->GetTabCountForWindow(workspace_window), 2)
+      << "The web panel was counted among the window's own tabs";
+}
+
+// Saving a space must leave the panel out of its session as well as its count.
+// Nothing closes the panel when a space goes off screen, so a space saved with
+// one open would otherwise reopen holding the panel's page as an ordinary
+// pinned tab.
+IN_PROC_BROWSER_TEST_F(WorkspaceServiceWebPanelBrowserTest,
+                       SavingASpaceLeavesOutTheWebPanel) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL first_url = embedded_test_server()->GetURL("/title1.html");
+  const GURL second_url = embedded_test_server()->GetURL("/title2.html");
+  const GURL panel_url = embedded_test_server()->GetURL("/title3.html");
+
+  WorkspaceService* workspaces = service();
+  ASSERT_TRUE(workspaces);
+  WorkspaceMetadata workspace =
+      workspaces->CreateWorkspaceInWindow("Work", browser());
+  BrowserWindowInterface* workspace_window = WindowFor(workspace.id);
+  ASSERT_TRUE(workspace_window);
+  TabStripModel* tabs = workspace_window->GetTabStripModel();
+
+  // Both committed: a tab with no navigations is dropped on restore, which
+  // would make the saved and restored tab counts(number_of_tabs,
+  // restored->count()) agree for the wrong reason.
+  ASSERT_TRUE(content::NavigateToURL(tabs->GetWebContentsAt(0), first_url));
+  content::WebContents* second = chrome::AddAndReturnTabAt(
+      workspace_window, second_url, /*index=*/-1, /*foreground=*/false);
+  ASSERT_TRUE(content::WaitForLoadStop(second));
+
+  ASSERT_NO_FATAL_FAILURE(OpenWebPanel(workspace_window, panel_url));
+  ASSERT_TRUE(content::WaitForLoadStop(PanelContents(workspace_window)));
+  ASSERT_EQ(tabs->count(), 3);
+
+  // Switching away is the save under test: the window stays open, so nothing
+  // has closed the panel by the time the space is written.
+  workspaces->SwitchWindowToUnmanaged(workspace_window);
+  std::optional<WorkspaceMetadata> saved =
+      workspaces->GetWorkspace(workspace.id);
+  ASSERT_TRUE(saved);
+  EXPECT_EQ(saved->number_of_tabs, 2)
+      << "The web panel was saved as one of the space's tabs";
+
+  // CloseAllTabs() saves through WillCloseAllTabs() with the panel's tab still
+  // in the strip, rather than through the window-close path that would have
+  // closed the panel first -- so what lands on disk is this service's doing.
+  ui_test_utils::BrowserDestroyedObserver destroyed(workspace_window);
+  tabs->CloseAllTabs();
+  destroyed.Wait();
+  ASSERT_FALSE(workspaces->GetWindowForWorkspace(workspace.id));
+
+  workspaces->SwitchWindowToWorkspace(workspace.id, browser());
+  ASSERT_TRUE(base::test::RunUntil([&] { return WindowFor(workspace.id); }))
+      << "The space was not reopened from disk";
+  TabStripModel* restored = WindowFor(workspace.id)->GetTabStripModel();
+
+  EXPECT_EQ(restored->count(), 2)
+      << "The space reopened with a tab that was never the user's";
+  EXPECT_FALSE(HasTabWithURL(restored, panel_url))
+      << "The web panel came back as one of the space's tabs";
+  EXPECT_TRUE(HasTabWithURL(restored, first_url));
+  EXPECT_TRUE(HasTabWithURL(restored, second_url));
+}
+
+// Dropping the panel shifts every tab after it one place earlier in what is
+// saved, and the panel itself has no saved tab to be selected at all. Saving
+// the tab strip's own active index untranslated would reopen the space on the
+// wrong tab.
+IN_PROC_BROWSER_TEST_F(WorkspaceServiceWebPanelBrowserTest,
+                       ReopeningActivatesATabTheUserOwns) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL first_url = embedded_test_server()->GetURL("/title1.html");
+  const GURL second_url = embedded_test_server()->GetURL("/title2.html");
+  const GURL panel_url = embedded_test_server()->GetURL("/title3.html");
+
+  WorkspaceService* workspaces = service();
+  ASSERT_TRUE(workspaces);
+  WorkspaceMetadata workspace =
+      workspaces->CreateWorkspaceInWindow("Work", browser());
+  BrowserWindowInterface* workspace_window = WindowFor(workspace.id);
+  ASSERT_TRUE(workspace_window);
+  TabStripModel* tabs = workspace_window->GetTabStripModel();
+
+  ASSERT_TRUE(content::NavigateToURL(tabs->GetWebContentsAt(0), first_url));
+  content::WebContents* second = chrome::AddAndReturnTabAt(
+      workspace_window, second_url, /*index=*/-1, /*foreground=*/false);
+  ASSERT_TRUE(content::WaitForLoadStop(second));
+
+  ASSERT_NO_FATAL_FAILURE(OpenWebPanel(workspace_window, panel_url));
+  ASSERT_TRUE(content::WaitForLoadStop(PanelContents(workspace_window)));
+
+  // Simulates focusing the panel, which makes its tab the active one.
+  const int panel_index =
+      tabs->GetIndexOfWebContents(PanelContents(workspace_window));
+  ASSERT_NE(panel_index, TabStripModel::kNoTab);
+  tabs->ActivateTabAt(panel_index);
+  ASSERT_EQ(tabs->GetActiveWebContents(), PanelContents(workspace_window));
+
+  workspaces->SwitchWindowToUnmanaged(workspace_window);
+  ui_test_utils::BrowserDestroyedObserver destroyed(workspace_window);
+  tabs->CloseAllTabs();
+  destroyed.Wait();
+
+  workspaces->SwitchWindowToWorkspace(workspace.id, browser());
+  ASSERT_TRUE(base::test::RunUntil([&] { return WindowFor(workspace.id); }))
+      << "The space was not reopened from disk";
+  TabStripModel* restored = WindowFor(workspace.id)->GetTabStripModel();
+
+  ASSERT_EQ(restored->count(), 2);
+  ASSERT_NE(restored->active_index(), TabStripModel::kNoTab);
+  content::NavigationController& controller =
+      restored->GetActiveWebContents()->GetController();
+  EXPECT_EQ(
+      controller.GetEntryAtIndex(controller.GetCurrentEntryIndex())->GetURL(),
+      first_url)
+      << "The space reopened on a tab that was not the user's";
 }

@@ -19,6 +19,8 @@
 #include "brave/browser/workspaces/workspace_service.h"
 #include "brave/browser/workspaces/workspace_service_factory.h"
 #include "brave/grit/brave_generated_resources.h"
+#include "chrome/browser/ui/browser_tabstrip.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/tabs/tab_strip_control_button.h"
 #include "chrome/test/base/in_process_browser_test.h"
@@ -32,6 +34,7 @@
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/any_widget_observer.h"
 #include "ui/views/widget/widget.h"
+#include "url/gurl.h"
 
 namespace {
 
@@ -238,4 +241,59 @@ IN_PROC_BROWSER_TEST_F(WorkspacesBubbleBrowserTest, UnmanagedSpaceRowShown) {
                            }))
       << "Expected a row labelled '" << base::UTF16ToUTF8(expected)
       << "' for the window's unmanaged space";
+}
+
+// A space with no window open has no tab strip to count, so its row shows the
+// count saved with it.
+IN_PROC_BROWSER_TEST_F(WorkspacesBubbleBrowserTest,
+                       ClosedSpaceRowShowsSavedTabCount) {
+  auto* service = GetWorkspaceService();
+  ASSERT_TRUE(service);
+  const WorkspaceMetadata alpha = MakeMeta("Alpha", 3);
+  service->SaveWorkspaceMetadata(alpha);
+  ASSERT_FALSE(service->GetWindowForWorkspace(alpha.id));
+
+  auto* bubble = OpenBubble();
+  ASSERT_TRUE(bubble);
+
+  // The test window itself holds one tab, so its unmanaged row cannot be
+  // mistaken for the saved space's.
+  const std::u16string expected =
+      l10n_util::GetPluralStringFUTF16(IDS_WORKSPACE_ROW_STATS_TABS, 3);
+  EXPECT_TRUE(
+      AnyDescendantMatches(bubble,
+                           [&](views::View* v) {
+                             auto* label = views::AsViewClass<views::Label>(v);
+                             return label && label->GetText() == expected;
+                           }))
+      << "Expected the saved space's row to read '"
+      << base::UTF16ToUTF8(expected) << "'";
+}
+
+// The unmanaged space is never saved here so its row is counted off the window
+// every time the bubble is built.
+IN_PROC_BROWSER_TEST_F(WorkspacesBubbleBrowserTest,
+                       UnmanagedRowShowsLiveTabCount) {
+  ASSERT_TRUE(GetWorkspaceService());
+  ASSERT_TRUE(GetWorkspaceService()->ListWorkspaces().empty());
+
+  chrome::AddTabAt(browser(), GURL("about:blank"), /*index=*/-1,
+                   /*foreground=*/false);
+  chrome::AddTabAt(browser(), GURL("about:blank"), /*index=*/-1,
+                   /*foreground=*/false);
+  ASSERT_EQ(browser()->GetTabStripModel()->count(), 3);
+
+  auto* bubble = OpenBubble();
+  ASSERT_TRUE(bubble);
+
+  const std::u16string expected =
+      l10n_util::GetPluralStringFUTF16(IDS_WORKSPACE_ROW_STATS_TABS, 3);
+  EXPECT_TRUE(
+      AnyDescendantMatches(bubble,
+                           [&](views::View* v) {
+                             auto* label = views::AsViewClass<views::Label>(v);
+                             return label && label->GetText() == expected;
+                           }))
+      << "Expected the unmanaged row to read '" << base::UTF16ToUTF8(expected)
+      << "'";
 }

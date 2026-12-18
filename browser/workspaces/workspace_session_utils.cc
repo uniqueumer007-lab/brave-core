@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "base/memory/weak_ptr.h"
+#include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/workspaces/workspace_metadata.h"
 #include "chrome/browser/ui/browser_tabrestore.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -24,16 +25,33 @@
 #include "components/sessions/core/session_types.h"
 #include "components/tab_groups/tab_group_visual_data.h"
 #include "components/tabs/public/tab_group.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
+
+std::vector<tabs::TabInterface*> GetWorkspaceTabs(
+    BrowserWindowInterface* window) {
+  TabStripModel* tsm = window->GetTabStripModel();
+
+  std::vector<tabs::TabInterface*> tabs;
+  tabs.reserve(tsm->count());
+  for (int i = 0; i < tsm->count(); ++i) {
+    tabs::TabInterface* tab = tsm->GetTabAtIndex(i);
+    if (!sidebar::IsWebPanelTab(window, tab->GetContents())) {
+      tabs.push_back(tab);
+    }
+  }
+  return tabs;
+}
 
 std::vector<std::unique_ptr<sessions::SessionCommand>>
 SerializeWindowForWorkspace(BrowserWindowInterface* window,
                             WorkspaceMetadata& workspace) {
   TabStripModel* tsm = window->GetTabStripModel();
-  workspace.number_of_tabs = tsm->count();
-  if (tsm->count() == 0) {
+  const std::vector<tabs::TabInterface*> tabs = GetWorkspaceTabs(window);
+  workspace.number_of_tabs = static_cast<int>(tabs.size());
+  if (tabs.empty()) {
     return {};
   }
 
@@ -59,20 +77,33 @@ SerializeWindowForWorkspace(BrowserWindowInterface* window,
     }
   }
 
-  for (int i = 0; i < tsm->count(); ++i) {
-    content::WebContents* contents = tsm->GetWebContentsAt(i);
+  // Indices are positions within |tabs| rather than within the tab strip: a
+  // skipped web panel is a pinned tab at the front of the strip, so every tab
+  // after it sits one place earlier in what is saved.  The selected index is
+  // read back the same way, as an index into the saved tabs.
+  const tabs::TabInterface* active_tab = tsm->GetActiveTab();
+  int selected_index = 0;
+
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    tabs::TabInterface* tab = tabs[i];
+    content::WebContents* contents = tab->GetContents();
     CHECK(contents);
+
+    if (tab == active_tab) {
+      selected_index = static_cast<int>(i);
+    }
 
     SessionID tab_id = SessionID::NewUnique();
 
     commands.push_back(sessions::CreateSetTabWindowCommand(window_id, tab_id));
-    commands.push_back(sessions::CreateSetTabIndexInWindowCommand(tab_id, i));
+    commands.push_back(sessions::CreateSetTabIndexInWindowCommand(
+        tab_id, static_cast<int>(i)));
 
-    if (tsm->IsTabPinned(i)) {
+    if (tab->IsPinned()) {
       commands.push_back(sessions::CreatePinnedStateCommand(tab_id, true));
     }
 
-    std::optional<tab_groups::TabGroupId> group_id = tsm->GetTabGroupForTab(i);
+    std::optional<tab_groups::TabGroupId> group_id = tab->GetGroup();
     if (group_id.has_value()) {
       commands.push_back(sessions::CreateTabGroupCommand(tab_id, group_id));
     }
@@ -97,8 +128,10 @@ SerializeWindowForWorkspace(BrowserWindowInterface* window,
         tab_id, current_entry));
   }
 
-  commands.push_back(sessions::CreateSetSelectedTabInWindowCommand(
-      window_id, tsm->active_index()));
+  // |selected_index| stays at the first saved tab when the active tab is the
+  // web panel, which has no saved tab to point at.
+  commands.push_back(
+      sessions::CreateSetSelectedTabInWindowCommand(window_id, selected_index));
 
   return commands;
 }

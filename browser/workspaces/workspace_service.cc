@@ -250,6 +250,26 @@ void WorkspaceService::FinishDeletingWorkspace(const base::Uuid& id) {
                                            GetWorkspacePathForId(id)));
 }
 
+int WorkspaceService::GetTabCountForWindow(
+    BrowserWindowInterface* window) const {
+  return static_cast<int>(GetWorkspaceTabs(window).size());
+}
+
+int WorkspaceService::GetTabCountForWorkspace(const base::Uuid& id) const {
+  // A workspace with a window open is the only one whose tabs can be counted
+  // directly, and its saved count is stale the moment a tab is opened in it.
+  if (std::optional<SessionID> window_id = GetWindowForWorkspace(id)) {
+    if (auto* window = BrowserWindowInterface::FromSessionID(*window_id)) {
+      return GetTabCountForWindow(window);
+    }
+  }
+
+  // Everything else is described by what was written with it, which is the
+  // count of the very tabs reopening it would restore.
+  std::optional<WorkspaceMetadata> workspace = GetWorkspace(id);
+  return workspace ? workspace->number_of_tabs : 0;
+}
+
 base::FilePath WorkspaceService::GetWorkspacePathForId(
     const base::Uuid& id) const {
   return workspaces_path_.AppendASCII(id.AsLowercaseString());
