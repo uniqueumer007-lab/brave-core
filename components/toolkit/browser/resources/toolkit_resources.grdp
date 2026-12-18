@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grit-part>
+   <include name="IDR_TOOLKIT_HTML" file="../toolkit/browser/resources/toolkit.html" type="BINDATA" />
+   <include name="IDR_TOOLKIT_JS" file="../toolkit/browser/resources/toolkit.js" type="BINDATA" />
+   <include name="IDR_TOOLKIT_CSS" file="../toolkit/browser/resources/toolkit.css" type="BINDATA" />
+</grit-part>

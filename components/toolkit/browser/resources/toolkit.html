@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toolkit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="toolkit.css">
+</head>
+<body>
+<h1>Toolkit</h1>
+<textarea id="in" placeholder="Input"></textarea>
+<div class="bar">
+<button data-tool="trim">Trim</button>
+<button data-tool="spaces">Collapse spaces</button>
+<button data-tool="upper">UPPER</button>
+<button data-tool="lower">lower</button>
+<button data-tool="title">Title Case</button>
+<button data-tool="dedupe">Remove duplicate lines</button>
+<button data-tool="sort">Sort lines</button>
+<button data-tool="urls">Extract URLs</button>
+<button data-tool="emails">Extract emails</button>
+<button data-tool="phones">Extract phones</button>
+<button data-tool="json">Format JSON</button>
+<button data-tool="urlenc">URL encode</button>
+<button data-tool="urldec">URL decode</button>
+</div>
+<textarea id="out" placeholder="Output" readonly></textarea>
+<div class="bar">
+<button id="copy">Copy output</button>
+<button id="swap">Output to input</button>
+<span id="msg"></span>
+</div>
+<script src="toolkit.js"></script>
+</body>
+</html>

@@ -66,6 +66,7 @@
 #if BUILDFLAG(ENABLE_BRAVE_ADS)
 #include "brave/browser/ui/webui/ads_internals/ads_internals_ui.h"
 #endif
+#include "brave/browser/ui/webui/toolkit/toolkit_ui.h"
 
 #if BUILDFLAG(ENABLE_BRAVE_EDUCATION)
 #include "brave/browser/ui/webui/brave_education/brave_education_page_ui.h"
@@ -167,6 +168,7 @@ void RegisterBraveWebUIConfigs() {
 #if BUILDFLAG(ENABLE_BRAVE_ADS)
   map.AddWebUIConfig(std::make_unique<AdsInternalsUIConfig>());
 #endif
+  map.AddWebUIConfig(std::make_unique<ToolkitUIConfig>());
 
 #if BUILDFLAG(ENABLE_AI_CHAT)
   if (ai_chat::features::IsAIChatEnabled()) {

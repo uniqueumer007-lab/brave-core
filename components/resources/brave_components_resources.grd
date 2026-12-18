@@ -98,6 +98,7 @@
       <part file="../playlist/content/browser/resources/playlist_resources.grdp" />
       <part file="../brave_news/browser/resources/news_resources.grdp" />
       <part file="../skus/browser/resources/skus_internals_resources.grdp" />
+      <part file="../toolkit/browser/resources/toolkit_resources.grdp" />
       <if expr="not is_android">
         <part file="brave_blank_page_resources.grdp" />
         <part file="brave_new_tab_page_resources.grdp" />
